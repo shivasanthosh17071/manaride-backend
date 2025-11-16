@@ -1,7 +1,11 @@
+require("dotenv").config();
 const asyncHandler = require("express-async-handler")
 const User = require("../models/userModel")
 const generateToken = require("../utils/generateToken")
-const nodemailer = require("nodemailer")
+
+// NEW → Reusable mail sender + email template
+const sendMail = require("../utils/sendMail")
+const { generateEmailHtml, generatePlainText } = require("../utils/emailTemplates")
 
 // temporary in-memory store (use Redis for production)
 const otpStore = {}
@@ -9,7 +13,8 @@ const otpStore = {}
 // STEP 1: Register Request - Send OTP
 const registerRequest = asyncHandler(async (req, res) => {
   const { name, email, mobile, password, role } = req.body
-console.log(req.body)
+  console.log(req.body)
+
   if (!name || !email || !mobile || !password) {
     res.status(400)
     throw new Error("Please enter all fields")
@@ -28,32 +33,48 @@ console.log(req.body)
     otp,
     name,
     email,
-    mobile,       // ✅ Store mobile
+    mobile,
     password,
     role,
     createdAt: Date.now(),
   }
 
-  // Send OTP email
-  const transporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASS,
-    },
+  // -------------------------------
+  // SEND HTML OTP EMAIL (updated)
+  // -------------------------------
+  const bodyHtml = `
+    <p>Your verification code is:</p>
+    <div style="font-size:24px;font-weight:700;padding:8px 0;">${otp}</div>
+    <p>This OTP expires in <strong>5 minutes</strong>.</p>
+  `
+
+  const html = generateEmailHtml({
+    title: "Your Mana Ride Verification Code",
+    greeting: `Hi ${name},`,
+    bodyHtml,
+    ctaText: "Open ManaRide",
+    ctaUrl: process.env.APP_URL || "https://manaride.in",
+    footerNote: "If this was not you, please ignore this email.",
   })
 
-  const mailOptions = {
-    from: process.env.EMAIL_USER,
+  const text = generatePlainText({
+    title: "Your Mana Ride Verification Code",
+    greeting: `Hi ${name},`,
+    plainBody: `Your OTP is ${otp}. It expires in 5 minutes.`,
+  })
+
+  await sendMail({
     to: email,
     subject: "Your Mana Ride Verification Code",
-    text: `Hi ${name}, your OTP for registration is ${otp}. It expires in 5 minutes.`,
-  }
+    html,
+    text,
+  })
 
-  await transporter.sendMail(mailOptions)
+  // -------------------------------
 
   res.status(200).json({ message: "OTP sent successfully to your email" })
 })
+
 
 // STEP 2: Verify OTP & Create User
 const verifyOtp = asyncHandler(async (req, res) => {
@@ -80,10 +101,44 @@ const verifyOtp = asyncHandler(async (req, res) => {
   const user = await User.create({
     name: entry.name,
     email,
-    mobile: entry.mobile,  // ✅ Save mobile
+    mobile: entry.mobile,
     password: entry.password,
     role: entry.role,
   })
+
+  // ------------------------------------------------------------
+  // ✅ SEND SUCCESSFUL REGISTRATION EMAIL (NEW)
+  // ------------------------------------------------------------
+
+  const bodyHtml = `
+    <p>Welcome to <strong>ManaRide</strong>!</p>
+    <p>Your registration has been successfully completed.</p>
+    <p>You can now log in and start using all services.</p>
+  `
+
+  const html = generateEmailHtml({
+    title: "Registration Successful",
+    greeting: `Welcome ${entry.name}!`,
+    bodyHtml,
+    ctaText: "Login to ManaRide",
+    ctaUrl: process.env.APP_URL || "https://manaride.in/login",
+    footerNote: "If you have any questions, reply to this email.",
+  })
+
+  const text = generatePlainText({
+    title: "Registration Successful",
+    greeting: `Welcome ${entry.name}!`,
+    plainBody: "Your registration is successful. You can now login.",
+  })
+
+  await sendMail({
+    to: email,
+    subject: "Welcome to ManaRide! Registration Successful",
+    html,
+    text,
+  })
+
+  // ------------------------------------------------------------
 
   delete otpStore[email]
 
@@ -91,11 +146,12 @@ const verifyOtp = asyncHandler(async (req, res) => {
     _id: user._id,
     name: user.name,
     email: user.email,
-    mobile: user.mobile,   // ✅ Return mobile
+    mobile: user.mobile,
     role: user.role,
     token: generateToken(user._id, user.role),
   })
 })
+
 
 // LOGIN
 const loginUser = asyncHandler(async (req, res) => {
@@ -117,7 +173,7 @@ const loginUser = asyncHandler(async (req, res) => {
       _id: user._id,
       name: user.name,
       email: user.email,
-      mobile: user.mobile, // ✅ Include mobile in response
+      mobile: user.mobile,
       role: user.role,
       token: generateToken(user._id, user.role),
     })

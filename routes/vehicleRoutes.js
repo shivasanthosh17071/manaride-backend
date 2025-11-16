@@ -8,7 +8,8 @@ const {
   toggleVehicleStatus,
   deleteVehicle,
   allVehicles,
-  getVehicleById
+  getVehicleById,
+  getUniqueLocations
 } = require("../controllers/vehicleController")
 
 // 🔒 All routes require authentication
@@ -20,4 +21,5 @@ router.delete("/:id", protect, deleteVehicle)
 
 router.get("/", allVehicles)
 router.get("/:id", getVehicleById)
+router.get("/locations/all", getUniqueLocations)
 module.exports = router
