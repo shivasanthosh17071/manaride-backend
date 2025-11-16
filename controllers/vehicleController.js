@@ -17,10 +17,18 @@ const getVehiclesByOwner = async (req, res) => {
 // ✅ Create new vehicle for logged-in owner
 const createVehicle = async (req, res) => {
   try {
-    const { name, type, fuel, pricePerDay, location, description, image,phone } = req.body
+    const { name, type, fuel, pricePerDay, location, description, phone } = req.body
 
     if (!name || !pricePerDay || !location) {
-      return res.status(400).json({ message: "Name, pricePerDay, and location are required" })
+      return res.status(400).json({ message: "Missing required fields" })
+    }
+
+    const fileUrls = {
+      image: req.files?.image?.[0]?.path || "",
+      rcBook: req.files?.rcBook?.[0]?.path || "",
+      insurance: req.files?.insurance?.[0]?.path || "",
+      pollution: req.files?.pollution?.[0]?.path || "",
+      vehiclePermit: req.files?.vehiclePermit?.[0]?.path || "",
     }
 
     const vehicle = await Vehicle.create({
@@ -30,113 +38,55 @@ const createVehicle = async (req, res) => {
       pricePerDay,
       location,
       description,
-      image: image || "/placeholder.svg",
+      phone,
       ownerId: req.user._id,
       ownerName: req.user.name,
-      phone: phone || "",
+      ...fileUrls,
     })
-
-    // 📩 Email: Vehicle Created
-    try {
-      const bodyHtml = `
-        <p>Your vehicle <strong>${vehicle.name}</strong> has been added successfully.</p>
-        <p>Location: ${vehicle.location}</p>
-        <p>Price Per Day: ₹${vehicle.pricePerDay}</p>
-      `
-
-      const html = generateEmailHtml({
-        title: "New Vehicle Added",
-        greeting: `Hi ${req.user.name},`,
-        bodyHtml,
-        ctaText: "View Your Vehicles",
-        ctaUrl: process.env.APP_URL + "/owner/dashboard",
-      })
-
-      const text = generatePlainText({
-        title: "Vehicle Created",
-        greeting: `Hi ${req.user.name},`,
-        plainBody: `Your vehicle ${vehicle.name} has been added.`,
-      })
-
-      await sendMail({
-        to: req.user.email,
-        subject: "Your Vehicle Has Been Added",
-        html,
-        text,
-      })
-    } catch (e) {
-      console.log("Email error (createVehicle):", e.message)
-    }
 
     res.status(201).json(vehicle)
   } catch (err) {
-    console.error("❌ createVehicle error:", err.message)
-    res.status(400).json({ message: "Invalid vehicle data", error: err.message })
+    console.error("createVehicle error:", err)
+    res.status(500).json({ message: "Server error", error: err.message })
   }
 }
+
 
 // ✅ Update existing vehicle
 const updateVehicle = async (req, res) => {
   try {
     const { id } = req.params
     const vehicle = await Vehicle.findById(id)
-
     if (!vehicle) return res.status(404).json({ message: "Vehicle not found" })
+
     if (vehicle.ownerId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ message: "Unauthorized to edit this vehicle" })
+      return res.status(403).json({ message: "Unauthorized" })
     }
 
-    const { name, type, fuel, pricePerDay, location, description, image,phone } = req.body
+    // update fields
+    vehicle.name = req.body.name || vehicle.name
+    vehicle.type = req.body.type || vehicle.type
+    vehicle.fuel = req.body.fuel || vehicle.fuel
+    vehicle.pricePerDay = req.body.pricePerDay || vehicle.pricePerDay
+    vehicle.location = req.body.location || vehicle.location
+    vehicle.description = req.body.description || vehicle.description
+    vehicle.phone = req.body.phone || vehicle.phone
 
-    vehicle.name = name || vehicle.name
-    vehicle.type = type || vehicle.type
-    vehicle.fuel = fuel || vehicle.fuel
-    vehicle.pricePerDay = pricePerDay || vehicle.pricePerDay
-    vehicle.location = location || vehicle.location
-    vehicle.description = description || vehicle.description
-    vehicle.image = image || vehicle.image
- vehicle.phone = phone || vehicle.phone
+    // update uploaded files
+    if (req.files?.image) vehicle.image = req.files.image[0].path
+    if (req.files?.rcBook) vehicle.rcBook = req.files.rcBook[0].path
+    if (req.files?.insurance) vehicle.insurance = req.files.insurance[0].path
+    if (req.files?.pollution) vehicle.pollution = req.files.pollution[0].path
+    if (req.files?.vehiclePermit) vehicle.vehiclePermit = req.files.vehiclePermit[0].path
+
     const updated = await vehicle.save()
-
-    // 📩 Email: Vehicle Updated
-    try {
-      const bodyHtml = `
-        <p>Your vehicle <strong>${updated.name}</strong> has been updated.</p>
-        <p>Updated Price Per Day: ₹${updated.pricePerDay}</p>
-        <p>Location: ${updated.location}</p>
-         <p>Location: ${updated.phone}</p>
-      `
-
-      const html = generateEmailHtml({
-        title: "Vehicle Updated",
-        greeting: `Hi ${req.user.name},`,
-        bodyHtml,
-        ctaText: "View Vehicle",
-        ctaUrl: process.env.APP_URL + "/owner/dashboard",
-      })
-
-      const text = generatePlainText({
-        title: "Vehicle Updated",
-        greeting: `Hi ${req.user.name},`,
-        plainBody: `Your vehicle ${updated.name} has been updated.`,
-      })
-
-      await sendMail({
-        to: req.user.email,
-        subject: "Your Vehicle Was Updated",
-        html,
-        text,
-      })
-    } catch (e) {
-      console.log("Email error (updateVehicle):", e.message)
-    }
-
     res.json(updated)
   } catch (err) {
-    console.error("❌ updateVehicle error:", err.message)
-    res.status(400).json({ message: "Update failed", error: err.message })
+    console.error("updateVehicle error:", err)
+    res.status(500).json({ message: "Server error", error: err.message })
   }
 }
+
 
 // ✅ Toggle vehicle availability
 const toggleVehicleStatus = async (req, res) => {

@@ -18,7 +18,13 @@ const vehicleSchema = new mongoose.Schema(
     // Vehicle booking status
     status: { type: String, enum: ["Available", "Booked"], default: "Available" },
 
-    // ✅ Admin review status
+    // 📄 Vehicle Documents (Added)
+    rcBook: { type: String },        // RC image
+    insurance: { type: String },     // Insurance document
+    pollution: { type: String },     // PUC
+    vehiclePermit: { type: String }, // Optional permit
+
+    // Admin review status
     reviewStatus: {
       type: String,
       enum: ["pending", "approved", "rejected"],
