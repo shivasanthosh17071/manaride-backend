@@ -7,6 +7,47 @@ const generateToken = require("../utils/generateToken")
 const sendMail = require("../utils/sendMail")
 const { generateEmailHtml, generatePlainText } = require("../utils/emailTemplates")
 
+const { OAuth2Client } = require("google-auth-library");
+const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
+const googleLogin = asyncHandler(async (req, res) => {
+  const { credential, role } = req.body;
+
+  const ticket = await client.verifyIdToken({
+    idToken: credential,
+    audience: process.env.GOOGLE_CLIENT_ID,
+  });
+
+  const payload = ticket.getPayload();
+  const email = payload.email;
+  const name = payload.name;
+  const picture = payload.picture;
+
+  let user = await User.findOne({ email });
+
+  if (!user) {
+    // register automatically
+    user = await User.create({
+      name,
+      email,
+      mobile: "",
+      password: Math.random().toString(36).slice(-8), // dummy
+      role,
+    });
+  }
+
+  res.json({
+    _id: user._id,
+    name: user.name,
+    email: user.email,
+    mobile: user.mobile,
+    role: user.role,
+    token: generateToken(user._id, user.role),
+  });
+});
+
+
+
 // temporary in-memory store (use Redis for production)
 const otpStore = {}
 
@@ -183,4 +224,4 @@ const loginUser = asyncHandler(async (req, res) => {
   }
 })
 
-module.exports = { registerRequest, verifyOtp, loginUser }
+module.exports = { registerRequest, verifyOtp, loginUser,googleLogin }
